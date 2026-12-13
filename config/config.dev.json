@@ -1,0 +1,17 @@
+{
+  "watched_folders": ["./sandbox/share"],
+  "read_only_folders": ["./sandbox/share/protected"],
+  "allowed_users": ["mostafa"],
+  "working_hours": {"start": "08:00", "end": "18:00"},
+
+  "quarantine_dir": "./data/quarantine",
+  "database_path": "./data/baseline.db",
+  "alerts_file": "./logs/alerts.jsonl",
+  "log_file": "./logs/fsguard.log",
+
+  "clamd": {"host": "127.0.0.1", "port": 3310},
+  "scan_workers": 4,
+
+  "samba_audit_log": "./sandbox/audit.log",
+  "ransomware": {"window_seconds": 10, "score_threshold": 100}
+}

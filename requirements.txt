@@ -1,0 +1,5 @@
+# Runtime libraries
+watchdog>=4.0      # file-system events (inotify on Linux)
+
+# Development / testing
+pytest>=8.0

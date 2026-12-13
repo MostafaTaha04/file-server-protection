@@ -1,0 +1,105 @@
+# File Server Protection: Malware Scanning and Abnormal Change Detection
+
+Mini project (topics 4 + 8) by Mostafa Taha and Mohammed Jamal.
+
+A Python service for a Linux Samba file server that:
+
+1. **Scans** every new or changed file with ClamAV and quarantines infected files.
+2. **Detects abnormal changes**: edits that break the policy (read-only folders,
+   unknown users, outside working hours) and ransomware-like behaviour
+   (many writes/renames + a jump in entropy), then cuts off the attacker.
+
+## Project layout
+
+```
+fsguard/            the Python package (the service itself)
+  __main__.py       entry point: python -m fsguard
+  config.py         loads and checks the JSON config
+  log.py            console/file logging + JSON-lines alerts
+  monitor.py        watches folders (watchdog/inotify), queue + worker threads
+  scanner.py        our own clamd client (PING / INSTREAM over TCP 3310)
+  quarantine.py     moves infected files to a locked folder, notice file, release
+  malware.py        glue: scan each finished file, quarantine, raise an alert
+  eicar.py          builds the harmless EICAR test string
+tools/
+  make_eicar.py     writes an EICAR test file (use inside WSL/Linux)
+config/
+  config.example.json   example for the real Linux server
+  config.dev.json       paths for local development
+tests/              pytest unit tests
+```
+
+## Development setup (WSL + VS Code)
+
+The service uses Linux features (inotify), so run it in WSL (Ubuntu), not plain Windows.
+
+```bash
+# inside WSL, in the project folder
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+pytest -q                                   # run the tests
+python -m fsguard --config config/config.dev.json   # run the service
+```
+
+## ClamAV setup (WSL / Ubuntu)
+
+```bash
+sudo apt update && sudo apt install -y clamav clamav-daemon
+sudo systemctl stop clamav-freshclam && sudo freshclam && sudo systemctl start clamav-freshclam   # download signatures
+
+# Let clamd listen on TCP 3310 and accept files up to 100 MB:
+sudo tee -a /etc/clamav/clamd.conf <<'CONF'
+TCPSocket 3310
+TCPAddr 127.0.0.1
+StreamMaxLength 100M
+CONF
+# Ubuntu starts clamd through systemd "socket activation": systemd opens the
+# sockets, so it must also be told about the TCP port:
+sudo mkdir -p /etc/systemd/system/clamav-daemon.socket.d
+printf "[Socket]\nListenStream=127.0.0.1:3310\n" | sudo tee /etc/systemd/system/clamav-daemon.socket.d/tcp.conf
+sudo systemctl daemon-reload
+sudo systemctl stop clamav-daemon clamav-daemon.socket
+sudo systemctl start clamav-daemon.socket clamav-daemon
+sudo systemctl status clamav-daemon     # should be "active (running)"; first start takes ~30 s
+```
+
+**WSL note:** with WSL "mirrored" networking, Windows and WSL share ports. If
+something on Windows already uses 3310 (for example ClamAV for Windows), the socket
+fails with "Address already in use". Then use port 3311 in both clamd.conf and
+tcp.conf (`config/config.wsl.json` already uses 3311).
+
+Test it:
+
+```bash
+python -m fsguard --config config/config.dev.json      # terminal 1
+python tools/make_eicar.py sandbox/share/invoice.txt  # terminal 2
+# -> invoice.txt disappears, invoice.txt.QUARANTINED.txt appears, alert in logs/alerts.jsonl
+```
+
+Never test with real malware: EICAR is enough.
+
+## Linux tuning (real server)
+
+inotify has kernel limits. With many folders or big bursts of files, raise them:
+
+```bash
+sudo sysctl fs.inotify.max_user_watches=524288
+sudo sysctl fs.inotify.max_queued_events=65536
+# make it permanent:
+echo -e "fs.inotify.max_user_watches=524288\nfs.inotify.max_queued_events=65536" | sudo tee /etc/sysctl.d/90-fsguard.conf
+```
+
+If events are still lost, `FileMonitor.rescan()` re-queues every existing file.
+
+## Progress
+
+- [x] Step 0: skeleton, config, logging, alerts
+- [x] Step 1: file event monitoring
+- [x] Step 2: ClamAV scanning and quarantine
+- [ ] Step 3: integrity baseline and policy
+- [ ] Step 4: ransomware detection (Samba audit log)
+- [ ] Step 5: automated response, CLI, systemd
+- [ ] Step 6: tests, GitHub Actions, scenarios
+- [ ] Step 7: documentation and demo

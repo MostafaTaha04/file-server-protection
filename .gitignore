@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Runtime data produced by the service (never commit these)
+data/
+logs/
+quarantine/
+*.db
+
+# Your real config may contain usernames/paths; commit only the example
+config/config.json
+
+# Editors
+.vscode/
+.idea/
+sandbox/
+
+# Files added by VS Code extensions
+.github/modernize/
+.pytest_cache/
