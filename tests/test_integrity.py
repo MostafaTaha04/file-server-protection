@@ -136,3 +136,19 @@ def test_our_own_notice_file_is_recorded_but_not_judged(env):
     guard.handle_ready(str(notice))
     assert alerts() == [] and changes == []
     assert guard.baseline.get(str(notice)) is not None   # so a restart won't flag it
+
+
+def test_encrypt_then_rename_is_seen_as_rename_plus_content_change(env):
+    # Ransomware writes encrypted bytes and renames at once, so the "closed"
+    # event for the old name finds nothing. The rename handler must notice.
+    guard, share, clock, alerts, changes = env
+    f = share / "budget.txt"
+    f.write_text("readable numbers and words " * 2000)
+    guard.handle_ready(str(f))
+    f.write_bytes(os.urandom(50_000))
+    locked = share / "budget.txt.locked"
+    os.rename(f, locked)
+    guard.handle_event(FileEvent("moved", str(f), str(locked)))
+    kinds = [c.kind for c in changes]
+    assert kinds == ["created", "moved", "modified"]
+    assert changes[-1].new_entropy > 7.9 and changes[-1].old_entropy < 5

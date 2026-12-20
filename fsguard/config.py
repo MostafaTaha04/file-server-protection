@@ -40,6 +40,7 @@ class Config:
     samba_audit_log: Path = Path("/var/log/samba/audit.log")
     window_seconds: int = 10
     score_threshold: int = 100
+    canaries: bool = True
 
     def is_working_hours(self, t: time) -> bool:
         """True if time `t` falls inside the allowed working hours."""
@@ -92,6 +93,7 @@ def load_config(path: str | Path) -> Config:
         samba_audit_log=_p(raw.get("samba_audit_log", Config.samba_audit_log)),
         window_seconds=int(ransom.get("window_seconds", Config.window_seconds)),
         score_threshold=int(ransom.get("score_threshold", Config.score_threshold)),
+        canaries=bool(ransom.get("canaries", Config.canaries)),
     )
 
     if cfg.scan_workers < 1:

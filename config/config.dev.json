@@ -13,5 +13,5 @@
   "scan_workers": 4,
 
   "samba_audit_log": "./sandbox/audit.log",
-  "ransomware": {"window_seconds": 10, "score_threshold": 100}
+  "ransomware": {"window_seconds": 10, "score_threshold": 100, "canaries": true}
 }

@@ -3,6 +3,7 @@
 Pipeline for every finished file:  ClamAV scan -> (infected? quarantine)
                                    -> otherwise integrity check against the baseline + policy
 Deleted / moved files go straight to the integrity check.
+Every change (now with user + IP from the Samba audit log) feeds the ransomware detector.
 """
 
 import argparse
@@ -17,6 +18,8 @@ from fsguard.malware import MalwareGuard
 from fsguard.monitor import FileEvent, FileMonitor
 from fsguard.policy import Policy
 from fsguard.quarantine import Quarantine
+from fsguard.ransomware import RansomwareDetector, plant_canaries
+from fsguard.samba_audit import Attribution, AuditTailer
 from fsguard.scanner import ClamdClient
 
 
@@ -44,7 +47,27 @@ def main() -> int:
                   "until it is up", cfg.clamd_host, cfg.clamd_port)
     self_actions = SelfActions()
     malware = MalwareGuard(scanner, Quarantine(cfg.quarantine_dir), alerts, self_actions)
-    integrity = IntegrityGuard(Baseline(cfg.database_path), Policy(cfg), alerts, self_actions)
+
+    def respond(user, ip, score):
+        # Step 5 replaces this with: disable the Samba account + end its session.
+        log.critical("RESPONSE would now disconnect %s at %s (score %d)", user, ip, score)
+
+    ransomware = RansomwareDetector(alerts, cfg.window_seconds, cfg.score_threshold,
+                                    responder=respond)
+
+    attribution = None
+    tailer = None
+    if cfg.samba_audit_log.exists():
+        attribution = Attribution()
+        tailer = AuditTailer(cfg.samba_audit_log, attribution.add)
+        log.info("Reading Samba audit log %s", cfg.samba_audit_log)
+    else:
+        log.warning("Samba audit log %s not found: changes will have no user/IP",
+                    cfg.samba_audit_log)
+
+    integrity = IntegrityGuard(Baseline(cfg.database_path), Policy(cfg), alerts, self_actions,
+                               on_change=ransomware.on_change,
+                               who=attribution.who if attribution else None)
 
     log.info("Checking the integrity baseline...")
     integrity.startup_check(cfg.watched_folders, skip=[cfg.quarantine_dir])
@@ -64,7 +87,12 @@ def main() -> int:
         workers=cfg.scan_workers,
         ignore_dirs=[cfg.quarantine_dir],
     )
+    if tailer:
+        tailer.start()
     monitor.start()
+    if cfg.canaries:
+        ransomware.canaries = plant_canaries(cfg.watched_folders, self_actions)
+        log.info("Canary files in place: %d", len(ransomware.canaries))
     if args.scan:
         monitor.rescan()
 
@@ -76,6 +104,8 @@ def main() -> int:
         log.info("Stopping...")
     finally:
         monitor.stop()
+        if tailer:
+            tailer.stop()
         log.info("Stopped. Stats: %s", monitor.stats)
     return 0
 

@@ -210,7 +210,7 @@ class FileMonitor:
         if self._ignored(path):
             return
 
-        if ev.kind in ("created", "moved", "deleted") and self.on_change:
+        if ev.kind in ("created", "deleted") and self.on_change:
             self._submit(self._run_change, ev)
 
         if ev.kind in ("closed", "rescan"):
@@ -218,7 +218,9 @@ class FileMonitor:
         elif ev.kind == "moved":
             # A file renamed INTO place (e.g. "upload.tmp" -> "report.pdf") is a
             # finished file with a new name: it must be scanned under that name.
-            self._file_ready(ev.dest)
+            # The rename itself is reported first, in the SAME worker, so the
+            # change detector always sees "renamed" before "new content".
+            self._file_ready(ev.dest, before=ev)
         elif ev.kind == "written":
             with self._lock:
                 self._pending_writes[ev.path] = ev.time
@@ -238,16 +240,21 @@ class FileMonitor:
         for p in settled:
             self._file_ready(p)
 
-    def _file_ready(self, path: str) -> None:
+    def _file_ready(self, path: str, before: FileEvent | None = None) -> None:
         with self._lock:
-            if path in self._in_progress:
+            busy = path in self._in_progress
+            if busy:
                 # A worker is already on it, but the file changed again. Remember
                 # that; when the worker finishes we process it ONE more time.
                 self._dirty.add(path)
-                return
-            self._in_progress.add(path)
+            else:
+                self._in_progress.add(path)
+        if busy:
+            if before is not None and self.on_change:
+                self._submit(self._run_change, before)
+            return
         self.stats["ready"] += 1
-        self._submit(self._run_ready, path)
+        self._submit(self._run_ready, (path, before))
 
     # --------------------------------------------------------------- workers
     def _submit(self, fn, arg) -> None:
@@ -264,8 +271,15 @@ class FileMonitor:
         with self._lock:
             self._busy_tasks -= 1
 
-    def _run_ready(self, path: str) -> None:
+    def _run_ready(self, job) -> None:
+        path, before = job
         try:
+            if before is not None and self.on_change:
+                try:
+                    self.on_change(before)
+                except Exception:
+                    self._count("errors")
+                    log.exception("Error in change handler for %s", before)
             if os.path.isfile(path):          # it may have been deleted/moved already
                 self.on_file_ready(path)
                 self._count("processed")

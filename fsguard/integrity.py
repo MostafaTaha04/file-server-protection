@@ -59,6 +59,7 @@ class IntegrityGuard:
         self_actions: SelfActions,
         on_change: Callable[[Change], None] | None = None,
         clock: Callable[[], datetime] = datetime.now,
+        who: Callable[[str], object] | None = None,
     ):
         self.baseline = baseline
         self.policy = policy
@@ -66,6 +67,7 @@ class IntegrityGuard:
         self.self_actions = self_actions
         self.on_change = on_change    # Step 4 hooks the ransomware detector in here
         self.clock = clock
+        self.who = who                # Step 4: path -> AuditEvent (user, ip) or None
 
     # ---- called by the monitor --------------------------------------------
     def handle_ready(self, path: str) -> None:
@@ -98,13 +100,31 @@ class IntegrityGuard:
                                old_entropy=old.entropy if old else None), old, None)
         elif ev.kind == "moved":
             old = self.baseline.rename(ev.path, ev.dest)
+            try:
+                new = fingerprint(ev.dest)
+            except OSError:
+                new = None
             self._judge(Change("moved", ev.path, dest=ev.dest, when=self.clock(),
-                               old_entropy=old.entropy if old else None), old, None)
+                               old_entropy=old.entropy if old else None), old, new)
+            if old and new and old.sha256 != new.sha256:
+                # Ransomware often writes the encrypted bytes and renames right away,
+                # so the "closed" event for the old name finds no file. Catch the
+                # content change here instead.
+                self.baseline.put(ev.dest, new)
+                self._judge(Change("modified", ev.dest, when=self.clock(),
+                                   old_entropy=old.entropy, new_entropy=new.entropy), old, new)
+            elif new and not old:
+                self.baseline.put(ev.dest, new)
 
     # ---- shared logic -----------------------------------------------------
     def _judge(self, change: Change, old: FileInfo | None, new: FileInfo | None) -> None:
-        log.info("CHANGE   %-8s %s%s", change.kind, change.path,
-                 f" -> {change.dest}" if change.dest else "")
+        if self.who:
+            ev = self.who(change.dest or change.path)
+            if ev is not None:
+                change.user, change.ip = ev.user, ev.ip
+        log.info("CHANGE   %-8s %s%s%s", change.kind, change.path,
+                 f" -> {change.dest}" if change.dest else "",
+                 f"  by {change.user}@{change.ip}" if change.user else "")
         for v in self.policy.check(change):
             self.alerts.alert(
                 "policy", v.severity, v.message, rule=v.rule, change=change.kind,

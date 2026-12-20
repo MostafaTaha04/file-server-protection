@@ -2,4 +2,6 @@
 watchdog>=4.0      # file-system events (inotify on Linux)
 
 # Development / testing
+cryptography>=42     # used by tools/simulate_ransomware.py
+smbprotocol>=1.13    # lets the simulator talk to the Samba share directly
 pytest>=8.0

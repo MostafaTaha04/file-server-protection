@@ -24,3 +24,6 @@ sandbox/
 
 # Accidental folder from running "python -m venv ~/..." in PowerShell
 /~/
+
+# Key of the ransomware simulator (lab only, never commit)
+tools/.simulator_key

@@ -1,8 +1,8 @@
 {
   "watched_folders": ["~/fsguard-lab/share"],
   "read_only_folders": ["~/fsguard-lab/share/protected"],
-  "allowed_users": ["mostafa"],
-  "working_hours": {"start": "08:00", "end": "18:00"},
+  "allowed_users": ["alice", "mallory"],
+  "working_hours": {"start": "08:00", "end": "23:59"},
 
   "quarantine_dir": "~/fsguard-lab/quarantine",
   "database_path": "~/fsguard-lab/baseline.db",
@@ -12,6 +12,6 @@
   "clamd": {"host": "127.0.0.1", "port": 3311},
   "scan_workers": 4,
 
-  "samba_audit_log": "~/fsguard-lab/audit.log",
-  "ransomware": {"window_seconds": 10, "score_threshold": 100}
+  "samba_audit_log": "/var/log/samba-audit.log",
+  "ransomware": {"window_seconds": 10, "score_threshold": 100, "canaries": false}
 }

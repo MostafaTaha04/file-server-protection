@@ -25,8 +25,14 @@ fsguard/            the Python package (the service itself)
   baseline.py       SQLite baseline: SHA-256, size, entropy of every protected file
   policy.py         rules: read-only folders, working hours, allowed users
   integrity.py      compares each change with the baseline and applies the policy
+  samba_audit.py    tails Samba's full_audit log: who (user + IP) changed each file
+  ransomware.py     risk score per client over a sliding window, canary files
 tools/
   make_eicar.py     writes an EICAR test file (use inside WSL/Linux)
+  start_clamd.sh    starts ClamAV in WSL after a restart
+  simulate_ransomware.py  lab-only ransomware simulator (prepare / attack / restore)
+docs/
+  samba-wsl-setup.md      Samba share + audit log in WSL (Step 4)
 config/
   config.example.json   example for the real Linux server
   config.dev.json       paths for local development
@@ -103,7 +109,7 @@ If events are still lost, `FileMonitor.rescan()` re-queues every existing file.
 - [x] Step 1: file event monitoring
 - [x] Step 2: ClamAV scanning and quarantine
 - [x] Step 3: integrity baseline and policy
-- [ ] Step 4: ransomware detection (Samba audit log)
+- [x] Step 4: ransomware detection (Samba audit log)
 - [ ] Step 5: automated response, CLI, systemd
 - [ ] Step 6: tests, GitHub Actions, scenarios
 - [ ] Step 7: documentation and demo
