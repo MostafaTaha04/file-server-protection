@@ -21,6 +21,10 @@ fsguard/            the Python package (the service itself)
   quarantine.py     moves infected files to a locked folder, notice file, release
   malware.py        glue: scan each finished file, quarantine, raise an alert
   eicar.py          builds the harmless EICAR test string
+  entropy.py        Shannon entropy (randomness) of a file's first 64 KB
+  baseline.py       SQLite baseline: SHA-256, size, entropy of every protected file
+  policy.py         rules: read-only folders, working hours, allowed users
+  integrity.py      compares each change with the baseline and applies the policy
 tools/
   make_eicar.py     writes an EICAR test file (use inside WSL/Linux)
 config/
@@ -98,7 +102,7 @@ If events are still lost, `FileMonitor.rescan()` re-queues every existing file.
 - [x] Step 0: skeleton, config, logging, alerts
 - [x] Step 1: file event monitoring
 - [x] Step 2: ClamAV scanning and quarantine
-- [ ] Step 3: integrity baseline and policy
+- [x] Step 3: integrity baseline and policy
 - [ ] Step 4: ransomware detection (Samba audit log)
 - [ ] Step 5: automated response, CLI, systemd
 - [ ] Step 6: tests, GitHub Actions, scenarios
