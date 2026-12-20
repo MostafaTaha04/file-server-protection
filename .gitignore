@@ -21,3 +21,6 @@ sandbox/
 # Files added by VS Code extensions
 .github/modernize/
 .pytest_cache/
+
+# Accidental folder from running "python -m venv ~/..." in PowerShell
+/~/
