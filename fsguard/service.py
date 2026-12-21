@@ -40,7 +40,9 @@ class Service:
 
         self.scanner = ClamdClient(cfg.clamd_host, cfg.clamd_port)
         self.quarantine = Quarantine(cfg.quarantine_dir)
-        self.malware = MalwareGuard(self.scanner, self.quarantine, self.alerts, self.self_actions)
+        self.attribution = None
+        self.malware = MalwareGuard(self.scanner, self.quarantine, self.alerts, self.self_actions,
+                                    who=lambda p: self.attribution.who(p) if self.attribution else None)
 
         self.responder = SambaResponder(self.alerts, cfg.reports_dir, enabled=cfg.auto_response)
         self.ransomware = RansomwareDetector(self.alerts, cfg.window_seconds, cfg.score_threshold,

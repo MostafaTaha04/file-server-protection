@@ -39,9 +39,13 @@ tools/
   start_clamd.sh    starts ClamAV in WSL after a restart
   simulate_ransomware.py  lab-only ransomware simulator (prepare / attack / restore)
   run_scenarios.py  Step 6: the 5 scenarios x 3 runs, writes results/scenarios.md
+  demo_reset.sh     puts the lab in a clean state before the demo
 .github/workflows/tests.yml   pytest on every push
 results/            measured results for the report
 docs/
+  architecture.md         how fsguard works: parts, data flow, decisions, limits
+  user-guide.md           install, configure, daily use, handling incidents
+  demo-script.md          the live demo, step by step
   samba-wsl-setup.md      Samba share + audit log in WSL (Step 4)
 config/
   config.example.json   example for the real Linux server
@@ -178,4 +182,4 @@ If events are still lost, `FileMonitor.rescan()` re-queues every existing file.
 - [x] Step 4: ransomware detection (Samba audit log)
 - [x] Step 5: automated response, CLI, systemd
 - [x] Step 6: tests, GitHub Actions, scenarios
-- [ ] Step 7: documentation and demo
+- [x] Step 7: documentation and demo

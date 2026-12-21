@@ -132,7 +132,8 @@ def cmd_alerts(cfg, args) -> int:
         rows = [r for r in rows if r.get("kind") == args.kind]
     for r in rows[-args.n:]:
         color = C.get(r.get("severity"), "")
-        where = r.get("path") or ("@".join(x for x in (r.get("user"), r.get("ip")) if x))
+        who = "@".join(x for x in (r.get("user"), r.get("ip")) if x)
+        where = " by ".join(x for x in (r.get("path"), who) if x)
         print(f"{C['dim']}{r['time']}{C['end']} {color}{r['severity']:>8}{C['end']} "
               f"{r['kind']:<10} {r['message']}  {C['dim']}{where}{C['end']}")
     return 0
