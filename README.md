@@ -13,11 +13,12 @@ A Python service for a Linux Samba file server that:
 
 ```
 fsguard/            the Python package (the service itself)
-  __main__.py       entry point: python -m fsguard
+  __main__.py       command line: start, add, list, status, alerts, quarantine, release, enable-user
+  service.py        wires all the parts together and starts/stops them
   config.py         loads and checks the JSON config
   log.py            console/file logging + JSON-lines alerts
   monitor.py        watches folders (watchdog/inotify), queue + worker threads
-  scanner.py        our own clamd client (PING / INSTREAM over TCP 3310)
+  scanner.py        our own clamd client (PING / INSTREAM over TCP)
   quarantine.py     moves infected files to a locked folder, notice file, release
   malware.py        glue: scan each finished file, quarantine, raise an alert
   eicar.py          builds the harmless EICAR test string
@@ -27,6 +28,11 @@ fsguard/            the Python package (the service itself)
   integrity.py      compares each change with the baseline and applies the policy
   samba_audit.py    tails Samba's full_audit log: who (user + IP) changed each file
   ransomware.py     risk score per client over a sliding window, canary files
+  responder.py      automated response: disable the Samba user, end its sessions, incident report
+  control.py        Unix socket so the CLI can talk to the running service
+deploy/
+  fsguard.service   systemd unit (production, runs as root with hardening)
+  sudoers-fsguard   lab only: lets fsguard run smbpasswd/smbstatus/smbcontrol via sudo -n
 tools/
   make_eicar.py     writes an EICAR test file (use inside WSL/Linux)
   start_clamd.sh    starts ClamAV in WSL after a restart
@@ -90,6 +96,43 @@ python tools/make_eicar.py sandbox/share/invoice.txt  # terminal 2
 
 Never test with real malware: EICAR is enough.
 
+## Using fsguard (CLI)
+
+All commands: `python -m fsguard --config <file> <command>` (in WSL add
+`--config config/config.wsl.json`).
+
+| Command | What it does |
+|---|---|
+| `start [--scan]` | run the service (systemd runs this in production) |
+| `add <folder> [--read-only]` | add a folder to the config (restart to apply) |
+| `list` | show watched and read-only folders |
+| `status` | ask the running service: ClamAV, audit log, files, alerts, risk scores, disabled users |
+| `alerts [-n 20] [--kind ransomware]` | latest alerts from alerts.jsonl |
+| `quarantine` | list quarantined files |
+| `release <id>` | false positive: put the file back and allow its hash |
+| `enable-user <user>` | re-enable a Samba account after an incident |
+
+`status`, `quarantine`, `release` and `enable-user` talk to the running service
+through a Unix socket (`control_socket` in the config, mode 0660).
+
+## Automated response (Step 5)
+
+When the ransomware score of a client reaches the threshold and
+`ransomware.auto_response` is true, fsguard:
+
+1. `smbpasswd -d <user>`: disables the Samba account, so the client cannot reconnect
+2. `smbstatus --json`: finds that user's sessions (one smbd process per client)
+3. `smbcontrol <pid> shutdown`: ends only those sessions; other users keep working
+4. writes `incidents/incident-<time>-<user>.json` and a `response` alert
+
+Measured in the lab: the attack is stopped after 6 to 7 of 100 files, 61 to 102 ms
+from alarm to cut-off, while another user writing at the same time is not affected.
+Set `auto_response` to false for alert-only mode.
+
+fsguard needs root for this. In production it runs as root under systemd
+(`deploy/fsguard.service`, with systemd hardening). In the WSL lab it runs as your
+user and uses `sudo -n` for exactly these three commands (`deploy/sudoers-fsguard`).
+
 ## Linux tuning (real server)
 
 inotify has kernel limits. With many folders or big bursts of files, raise them:
@@ -110,6 +153,6 @@ If events are still lost, `FileMonitor.rescan()` re-queues every existing file.
 - [x] Step 2: ClamAV scanning and quarantine
 - [x] Step 3: integrity baseline and policy
 - [x] Step 4: ransomware detection (Samba audit log)
-- [ ] Step 5: automated response, CLI, systemd
+- [x] Step 5: automated response, CLI, systemd
 - [ ] Step 6: tests, GitHub Actions, scenarios
 - [ ] Step 7: documentation and demo

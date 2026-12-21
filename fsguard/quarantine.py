@@ -109,11 +109,31 @@ class Quarantine:
             items.append(meta)
         return items
 
+    # ---- allowlist: files an admin released as false positives ------------
+    @property
+    def _allow_file(self) -> Path:
+        return self.dir / "allowlist.json"
+
+    def allowlist(self) -> set[str]:
+        try:
+            return set(json.loads(self._allow_file.read_text(encoding="utf-8")))
+        except (FileNotFoundError, ValueError):
+            return set()
+
+    def _allow(self, sha256: str | None) -> None:
+        if sha256:
+            allowed = self.allowlist() | {sha256}
+            self._allow_file.write_text(json.dumps(sorted(allowed), indent=2), encoding="utf-8")
+
     def release(self, item_id: str) -> Path:
-        """Put a quarantined file back where it came from (false positive)."""
+        """Put a quarantined file back where it came from (false positive).
+        Its SHA-256 goes on the allowlist, so it is not quarantined again."""
+        if "/" in item_id or "\\" in item_id or not item_id.endswith(".infected"):
+            raise ValueError(f"invalid quarantine id {item_id!r}")
         stored = self.dir / item_id
         meta_file = Path(str(stored) + ".json")
         meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        self._allow(meta.get("sha256"))
         original = Path(meta["original_path"])
         shutil.move(str(stored), str(original))
         meta_file.unlink()

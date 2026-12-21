@@ -1,101 +1,65 @@
-"""Entry point: `python -m fsguard --config config/config.json`.
+"""Command line interface:  python -m fsguard [--config FILE] <command>
 
-Pipeline for every finished file:  ClamAV scan -> (infected? quarantine)
-                                   -> otherwise integrity check against the baseline + policy
-Deleted / moved files go straight to the integrity check.
-Every change (now with user + IP from the Samba audit log) feeds the ransomware detector.
+    start [--scan]          run the service (in the foreground; systemd runs this)
+    add <folder> [--read-only]   add a folder to the config
+    list                    show the watched and read-only folders
+    status                  ask the running service how it is doing
+    alerts [-n 20] [--kind ransomware]   show the latest alerts
+    quarantine              list quarantined files
+    release <id>            restore a quarantined file (false positive)
+    enable-user <user>      re-enable a Samba account after an incident
+
+`status`, `quarantine`, `release` and `enable-user` talk to the running service
+through its control socket; the others work on the files directly.
 """
 
+from __future__ import annotations
+
 import argparse
+import json
 import sys
 import time
+from pathlib import Path
 
+from fsguard import control
 from fsguard.config import ConfigError, load_config
-from fsguard.log import AlertWriter, setup_logging
-from fsguard.baseline import Baseline
-from fsguard.integrity import IntegrityGuard, SelfActions
-from fsguard.malware import MalwareGuard
-from fsguard.monitor import FileEvent, FileMonitor
-from fsguard.policy import Policy
-from fsguard.quarantine import Quarantine
-from fsguard.ransomware import RansomwareDetector, plant_canaries
-from fsguard.samba_audit import Attribution, AuditTailer
-from fsguard.scanner import ClamdClient
+from fsguard.log import setup_logging
+
+# colors for the terminal
+C = {"critical": "\033[1;41m", "high": "\033[31m", "medium": "\033[33m", "low": "\033[36m",
+     "ok": "\033[32m", "bold": "\033[1m", "dim": "\033[90m", "end": "\033[0m"}
+if not sys.stdout.isatty():
+    C = {k: "" for k in C}
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(prog="fsguard", description="File server protection service")
-    parser.add_argument("--config", default="config/config.json", help="path to the JSON config")
-    parser.add_argument("--scan", action="store_true", help="also process all existing files at startup")
-    args = parser.parse_args()
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="fsguard", description="File server protection service")
+    p.add_argument("--config", default="config/config.json", help="path to the JSON config")
+    sub = p.add_subparsers(dest="command")
+    s = sub.add_parser("start", help="run the service")
+    s.add_argument("--scan", action="store_true", help="also scan all existing files")
+    a = sub.add_parser("add", help="add a folder to watch")
+    a.add_argument("folder")
+    a.add_argument("--read-only", action="store_true", help="also mark it read-only")
+    sub.add_parser("list", help="list watched folders")
+    sub.add_parser("status", help="status of the running service")
+    al = sub.add_parser("alerts", help="show recent alerts")
+    al.add_argument("-n", type=int, default=20)
+    al.add_argument("--kind")
+    sub.add_parser("quarantine", help="list quarantined files")
+    r = sub.add_parser("release", help="restore a quarantined file")
+    r.add_argument("id")
+    e = sub.add_parser("enable-user", help="re-enable a Samba account")
+    e.add_argument("user")
+    return p
 
-    try:
-        cfg = load_config(args.config)
-    except ConfigError as e:
-        print(f"Config error: {e}", file=sys.stderr)
-        return 2
 
+# ------------------------------------------------------------------ commands
+def cmd_start(cfg, args) -> int:
+    from fsguard.service import Service    # imported here: only `start` needs it
     log = setup_logging(cfg.log_file)
-    alerts = AlertWriter(cfg.alerts_file)
-    log.info("Config loaded from %s", args.config)
-
-    scanner = ClamdClient(cfg.clamd_host, cfg.clamd_port)
-    if scanner.ping():
-        log.info("clamd is reachable at %s:%d", cfg.clamd_host, cfg.clamd_port)
-    else:
-        log.error("clamd is NOT reachable at %s:%d - files will be reported as scan errors "
-                  "until it is up", cfg.clamd_host, cfg.clamd_port)
-    self_actions = SelfActions()
-    malware = MalwareGuard(scanner, Quarantine(cfg.quarantine_dir), alerts, self_actions)
-
-    def respond(user, ip, score):
-        # Step 5 replaces this with: disable the Samba account + end its session.
-        log.critical("RESPONSE would now disconnect %s at %s (score %d)", user, ip, score)
-
-    ransomware = RansomwareDetector(alerts, cfg.window_seconds, cfg.score_threshold,
-                                    responder=respond)
-
-    attribution = None
-    tailer = None
-    if cfg.samba_audit_log.exists():
-        attribution = Attribution()
-        tailer = AuditTailer(cfg.samba_audit_log, attribution.add)
-        log.info("Reading Samba audit log %s", cfg.samba_audit_log)
-    else:
-        log.warning("Samba audit log %s not found: changes will have no user/IP",
-                    cfg.samba_audit_log)
-
-    integrity = IntegrityGuard(Baseline(cfg.database_path), Policy(cfg), alerts, self_actions,
-                               on_change=ransomware.on_change,
-                               who=attribution.who if attribution else None)
-
-    log.info("Checking the integrity baseline...")
-    integrity.startup_check(cfg.watched_folders, skip=[cfg.quarantine_dir])
-
-    def on_file_ready(path: str) -> None:
-        quarantined = malware.handle_file(path)
-        if not quarantined:
-            integrity.handle_ready(path)
-
-    def on_change(ev: FileEvent) -> None:
-        integrity.handle_event(ev)
-
-    monitor = FileMonitor(
-        cfg.watched_folders,
-        on_file_ready=on_file_ready,
-        on_change=on_change,
-        workers=cfg.scan_workers,
-        ignore_dirs=[cfg.quarantine_dir],
-    )
-    if tailer:
-        tailer.start()
-    monitor.start()
-    if cfg.canaries:
-        ransomware.canaries = plant_canaries(cfg.watched_folders, self_actions)
-        log.info("Canary files in place: %d", len(ransomware.canaries))
-    if args.scan:
-        monitor.rescan()
-
+    svc = Service(cfg)
+    svc.start(initial_scan=getattr(args, "scan", False))
     log.info("fsguard running. Press Ctrl+C to stop.")
     try:
         while True:
@@ -103,11 +67,112 @@ def main() -> int:
     except KeyboardInterrupt:
         log.info("Stopping...")
     finally:
-        monitor.stop()
-        if tailer:
-            tailer.stop()
-        log.info("Stopped. Stats: %s", monitor.stats)
+        svc.stop()
+        log.info("Stopped. Stats: %s", svc.monitor.stats)
     return 0
+
+
+def cmd_add(cfg, args) -> int:
+    path = Path(args.config)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    folder = str(Path(args.folder).expanduser().resolve())
+    key = "read_only_folders" if args.read_only else "watched_folders"
+    if folder in raw.setdefault(key, []):
+        print(f"{folder} is already in {key}")
+        return 0
+    raw[key].append(folder)
+    path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+    print(f"{C['ok']}Added{C['end']} {folder} to {key}. Restart fsguard to apply.")
+    return 0
+
+
+def cmd_list(cfg, args) -> int:
+    print(f"{C['bold']}Watched folders{C['end']}")
+    for f in cfg.watched_folders:
+        print(f"  {f}  {'(missing!)' if not f.exists() else ''}")
+    print(f"{C['bold']}Read-only folders{C['end']}")
+    for f in cfg.read_only_folders:
+        print(f"  {f}")
+    return 0
+
+
+def cmd_status(cfg, args) -> int:
+    st = control.call(cfg.control_socket, "status")
+    yes = lambda b: f"{C['ok']}yes{C['end']}" if b else f"{C['high']}NO{C['end']}"
+    print(f"{C['bold']}fsguard is running{C['end']} (up {st['uptime_s']} s)")
+    print(f"  watching        {', '.join(st['watching'])}")
+    print(f"  ClamAV          {yes(st['clamd'])}")
+    print(f"  Samba audit log {yes(st['samba_audit'])}")
+    print(f"  auto response   {yes(st['auto_response'])}")
+    f = st["files"]
+    print(f"  files           {f['processed']} processed, {f['errors']} errors, "
+          f"{st['baseline_files']} in baseline, {st['quarantined']} quarantined")
+    print(f"  alerts          " + (", ".join(f"{k}: {v}" for k, v in st["alerts"].items()) or "none"))
+    if st["active_clients"]:
+        print(f"  risk scores     (alarm at {st['threshold']})")
+        for c in st["active_clients"]:
+            print(f"    {c['user'] or '?'}@{c['ip'] or '?'}: {c['score']}")
+    if st["disabled_users"]:
+        print(f"  {C['high']}disabled users  {', '.join(st['disabled_users'])}{C['end']}"
+              f"  (fsguard enable-user <name>)")
+    return 0
+
+
+def cmd_alerts(cfg, args) -> int:
+    try:
+        lines = cfg.alerts_file.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        print("No alerts yet.")
+        return 0
+    rows = [json.loads(l) for l in lines]
+    if args.kind:
+        rows = [r for r in rows if r.get("kind") == args.kind]
+    for r in rows[-args.n:]:
+        color = C.get(r.get("severity"), "")
+        where = r.get("path") or ("@".join(x for x in (r.get("user"), r.get("ip")) if x))
+        print(f"{C['dim']}{r['time']}{C['end']} {color}{r['severity']:>8}{C['end']} "
+              f"{r['kind']:<10} {r['message']}  {C['dim']}{where}{C['end']}")
+    return 0
+
+
+def cmd_quarantine(cfg, args) -> int:
+    items = control.call(cfg.control_socket, "quarantine")
+    if not items:
+        print("Quarantine is empty.")
+    for it in items:
+        print(f"{it['id']}\n    {it['signature']}  from {it['original_path']}  at {it['quarantined_at']}")
+    return 0
+
+
+def cmd_release(cfg, args) -> int:
+    path = control.call(cfg.control_socket, "release", item_id=args.id)
+    print(f"{C['ok']}Released{C['end']} -> {path} (its hash is now on the allowlist)")
+    return 0
+
+
+def cmd_enable_user(cfg, args) -> int:
+    control.call(cfg.control_socket, "enable_user", user=args.user)
+    print(f"{C['ok']}Samba account '{args.user}' is enabled again.{C['end']}")
+    return 0
+
+
+COMMANDS = {"start": cmd_start, "add": cmd_add, "list": cmd_list, "status": cmd_status,
+            "alerts": cmd_alerts, "quarantine": cmd_quarantine, "release": cmd_release,
+            "enable-user": cmd_enable_user}
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as e:
+        print(f"Config error: {e}", file=sys.stderr)
+        return 2
+    try:
+        return COMMANDS[args.command or "start"](cfg, args)
+    except (ConnectionError, RuntimeError) as e:
+        print(f"{C['high']}Error:{C['end']} {e}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

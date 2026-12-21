@@ -66,7 +66,7 @@ class RansomwareDetector:
         alerts: AlertWriter,
         window_seconds: float = 10,
         threshold: int = 100,
-        responder: Callable[[str | None, str | None, int], None] | None = None,
+        responder: Callable[..., object] | None = None,
         canaries: set[str] | None = None,
         clock: Callable[[], float] = time.monotonic,
         cooldown: float = 60,
@@ -108,6 +108,15 @@ class RansomwareDetector:
             out.append((2, "delete"))
         return out
 
+    def top_scores(self, n: int = 5) -> list[dict]:
+        """Current scores of the most active clients (for `fsguard status`)."""
+        now = self.clock()
+        with self._lock:
+            rows = [(self._score_locked(k, now), k) for k in list(self._signals)]
+        rows = [r for r in rows if r[0] > 0]
+        rows.sort(reverse=True, key=lambda r: r[0])
+        return [{"user": k[0], "ip": k[1], "score": sc} for sc, k in rows[:n]]
+
     def score(self, user: str | None, ip: str | None) -> int:
         with self._lock:
             return self._score_locked((user, ip), self.clock())
@@ -125,9 +134,16 @@ class RansomwareDetector:
             return
         key = (ch.user, ch.ip)
         now = self.clock()
+        target = ch.dest or ch.path
         with self._lock:
+            self._score_locked(key, now)               # drop expired points first
+            # The same signal on the same file counts ONCE per window: Word's
+            # autosave rewrites one file again and again, ransomware touches
+            # each file once. Without this a busy normal user climbs to the alarm.
+            seen = {(s.reason, s.path) for s in self._signals[key]}
             for pts, reason in signals:
-                self._signals[key].append(Signal(now, pts, reason, ch.dest or ch.path))
+                if (reason, target) not in seen:
+                    self._signals[key].append(Signal(now, pts, reason, target))
             score = self._score_locked(key, now)
             fire = (score >= self.threshold
                     and now - self._last_alarm.get(key, -1e9) > self.cooldown)
@@ -151,7 +167,9 @@ class RansomwareDetector:
         )
         if self.responder:
             try:
-                self.responder(user, ip, score)
+                self.responder(user, ip, score, {"signals": dict(reasons),
+                                                 "files_affected": len(files),
+                                                 "sample_files": files[:10]})
             except Exception:
                 log.exception("responder failed")
 

@@ -8,10 +8,12 @@
   "database_path": "/var/lib/fsguard/baseline.db",
   "alerts_file": "/var/log/fsguard/alerts.jsonl",
   "log_file": "/var/log/fsguard/fsguard.log",
+  "reports_dir": "/var/lib/fsguard/incidents",
+  "control_socket": "/run/fsguard/fsguard.sock",
 
   "clamd": {"host": "127.0.0.1", "port": 3310},
   "scan_workers": 4,
 
   "samba_audit_log": "/var/log/samba-audit.log",
-  "ransomware": {"window_seconds": 10, "score_threshold": 100, "canaries": true}
+  "ransomware": {"window_seconds": 10, "score_threshold": 100, "canaries": true, "auto_response": true}
 }

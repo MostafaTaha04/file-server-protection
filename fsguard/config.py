@@ -42,6 +42,11 @@ class Config:
     score_threshold: int = 100
     canaries: bool = True
 
+    # --- response + control (Step 5) ------------------------------------
+    auto_response: bool = True
+    reports_dir: Path = Path("/var/lib/fsguard/incidents")
+    control_socket: Path = Path("/run/fsguard/fsguard.sock")
+
     def is_working_hours(self, t: time) -> bool:
         """True if time `t` falls inside the allowed working hours."""
         return self.work_start <= t <= self.work_end
@@ -94,6 +99,9 @@ def load_config(path: str | Path) -> Config:
         window_seconds=int(ransom.get("window_seconds", Config.window_seconds)),
         score_threshold=int(ransom.get("score_threshold", Config.score_threshold)),
         canaries=bool(ransom.get("canaries", Config.canaries)),
+        auto_response=bool(ransom.get("auto_response", Config.auto_response)),
+        reports_dir=_p(raw.get("reports_dir", Config.reports_dir)),
+        control_socket=_p(raw.get("control_socket", Config.control_socket)),
     )
 
     if cfg.scan_workers < 1:

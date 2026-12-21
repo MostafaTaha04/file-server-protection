@@ -1,0 +1,43 @@
+{
+  "time": "2026-12-21T17:57:47+00:00",
+  "type": "ransomware",
+  "user": "mallory",
+  "ip": "127.0.0.1",
+  "score": 106,
+  "detection": {
+    "signals": {
+      "rename": 11,
+      "extension changed to '.txt'": 11,
+      "existing file overwritten": 9
+    },
+    "files_affected": 11,
+    "sample_files": [
+      "/home/devcontainers/fsguard-lab/share/finance/budget_014.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/budget_028.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/budget_042.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/budget_070.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/client_018.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/client_021.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/client_033.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/client_062.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/client_094.txt",
+      "/home/devcontainers/fsguard-lab/share/finance/contract_015.txt"
+    ]
+  },
+  "actions": [
+    {
+      "action": "disable mallory",
+      "ok": true,
+      "info": "Disabled user mallory.",
+      "at_ms": 216
+    },
+    {
+      "action": "end session pid 370302",
+      "ok": true,
+      "info": "mallory@127.0.0.1",
+      "at_ms": 350
+    }
+  ],
+  "response_ms": 351,
+  "how_to_undo": "python -m fsguard enable-user mallory"
+}

@@ -18,7 +18,7 @@ def det(tmp_path):
     responses = []
     d = RansomwareDetector(AlertWriter(tmp_path / "alerts.jsonl"), window_seconds=10,
                            threshold=100, clock=clock,
-                           responder=lambda u, ip, s: responses.append((u, ip, s)))
+                           responder=lambda u, ip, s, details=None: responses.append((u, ip, s)))
     d.test_clock, d.test_responses = clock, responses
     d.alerts_file = tmp_path / "alerts.jsonl"
     return d
@@ -111,3 +111,16 @@ def test_canary_triggers_immediately(tmp_path, det):
     canary = sorted(det.canaries)[0]
     det.on_change(Change("modified", canary, user="mallory", ip="10.0.0.9"))
     assert det.test_responses == [("mallory", "10.0.0.9", 100)]
+
+
+def test_saving_the_same_file_many_times_is_not_an_attack(tmp_path):
+    from fsguard.log import AlertWriter
+    from fsguard.policy import Change
+    from fsguard.ransomware import RansomwareDetector
+    t = [0.0]
+    det = RansomwareDetector(AlertWriter(tmp_path / "a.jsonl"), clock=lambda: t[0])
+    for i in range(200):                       # autosave: 200 saves in 10 s
+        t[0] = i * 0.05
+        det.on_change(Change("modified", "/share/alice_notes.txt", user="alice", ip="10.0.0.5",
+                             old_entropy=4.0, new_entropy=4.1))
+    assert det.score("alice", "10.0.0.5") == 2

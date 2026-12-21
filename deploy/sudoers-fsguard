@@ -1,0 +1,8 @@
+# Lab only (WSL): lets fsguard run as your normal user and still call the
+# three Samba commands it needs, without a password and nothing else.
+# In production fsguard runs as root under systemd and this file is not needed.
+#
+# Install (replace devcontainers with your Linux user name):
+#   sudo visudo -f /etc/sudoers.d/fsguard        (paste the line below)
+#   sudo -n smbstatus --json                     (must print JSON, no password prompt)
+devcontainers ALL=(root) NOPASSWD: /usr/bin/smbpasswd, /usr/bin/smbstatus, /usr/bin/smbcontrol

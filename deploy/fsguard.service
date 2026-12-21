@@ -1,0 +1,43 @@
+# systemd unit for fsguard (production: a Linux file server running Samba).
+# Install:
+#   sudo cp -r . /opt/fsguard && sudo python3 -m venv /opt/fsguard/.venv
+#   sudo /opt/fsguard/.venv/bin/pip install -r /opt/fsguard/requirements.txt
+#   sudo cp config/config.example.json /etc/fsguard/config.json   (then edit it)
+#   sudo cp deploy/fsguard.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now fsguard
+# Watch it:  journalctl -u fsguard -f      Ask it:  sudo /opt/fsguard/.venv/bin/python -m fsguard --config /etc/fsguard/config.json status
+
+[Unit]
+Description=fsguard - file server malware scanning and abnormal change detection
+# clamd must answer before we start scanning; Samba is what we protect
+After=network.target clamav-daemon.service smbd.service
+Wants=clamav-daemon.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/fsguard
+ExecStart=/opt/fsguard/.venv/bin/python -m fsguard --config /etc/fsguard/config.json start
+Restart=on-failure
+RestartSec=5
+
+# Runs as root: it must read every file on the share, move files into
+# quarantine and run smbpasswd/smbcontrol. The settings below take away
+# everything else root could do.
+User=root
+RuntimeDirectory=fsguard
+RuntimeDirectoryMode=0750
+StateDirectory=fsguard
+LogsDirectory=fsguard
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/samba /var/lib/fsguard /var/log/fsguard /run/fsguard /var/lib/samba /run/samba
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
