@@ -30,6 +30,7 @@ fsguard/            the Python package (the service itself)
   ransomware.py     risk score per client over a sliding window, canary files
   responder.py      automated response: disable the Samba user, end its sessions, incident report
   control.py        Unix socket so the CLI can talk to the running service
+  recycle.py        recover deleted files from Samba's recycle bin
 deploy/
   fsguard.service   systemd unit (production, runs as root with hardening)
   sudoers-fsguard   lab only: lets fsguard run smbpasswd/smbstatus/smbcontrol via sudo -n
@@ -37,6 +38,9 @@ tools/
   make_eicar.py     writes an EICAR test file (use inside WSL/Linux)
   start_clamd.sh    starts ClamAV in WSL after a restart
   simulate_ransomware.py  lab-only ransomware simulator (prepare / attack / restore)
+  run_scenarios.py  Step 6: the 5 scenarios x 3 runs, writes results/scenarios.md
+.github/workflows/tests.yml   pytest on every push
+results/            measured results for the report
 docs/
   samba-wsl-setup.md      Samba share + audit log in WSL (Step 4)
 config/
@@ -111,8 +115,9 @@ All commands: `python -m fsguard --config <file> <command>` (in WSL add
 | `quarantine` | list quarantined files |
 | `release <id>` | false positive: put the file back and allow its hash |
 | `enable-user <user>` | re-enable a Samba account after an incident |
+| `recover <user>` | put back the files this user deleted (Samba recycle bin) |
 
-`status`, `quarantine`, `release` and `enable-user` talk to the running service
+`status`, `quarantine`, `release`, `enable-user` and `recover` talk to the running service
 through a Unix socket (`control_socket` in the config, mode 0660).
 
 ## Automated response (Step 5)
@@ -132,6 +137,24 @@ Set `auto_response` to false for alert-only mode.
 fsguard needs root for this. In production it runs as root under systemd
 (`deploy/fsguard.service`, with systemd hardening). In the WSL lab it runs as your
 user and uses `sudo -n` for exactly these three commands (`deploy/sudoers-fsguard`).
+
+## Testing (Step 6)
+
+- **Unit tests** (`tests/`, 87 tests): `python -m pytest`. GitHub Actions runs them on
+  every push (`.github/workflows/tests.yml`). They use a fake clamd and fake Samba
+  commands, so they need no lab.
+- **Scenario tests** on the real lab (Samba + ClamAV), the 5 scenarios from the work
+  plan, 3 runs each: `python tools/run_scenarios.py --config config/config.wsl.json`.
+  Each run starts a fresh fsguard, plays the client side over SMB as alice or mallory,
+  and checks a pass criterion. Results: [`results/scenarios.md`](results/scenarios.md).
+
+| Scenario | Pass criterion |
+|---|---|
+| Infected upload | EICAR quarantined, clean file kept |
+| Ransomware simulation | stopped before 10% encrypted, attacker cut off < 2 s, incident report |
+| After-hours edit, protected folder | `after_hours` + `read_only` alerts, attributed to alice |
+| Mass delete | alarm, attacker cut off < 2 s, every deleted file in the recycle bin |
+| Normal office workload | zero alerts (false alarms) |
 
 ## Linux tuning (real server)
 
@@ -154,5 +177,5 @@ If events are still lost, `FileMonitor.rescan()` re-queues every existing file.
 - [x] Step 3: integrity baseline and policy
 - [x] Step 4: ransomware detection (Samba audit log)
 - [x] Step 5: automated response, CLI, systemd
-- [ ] Step 6: tests, GitHub Actions, scenarios
+- [x] Step 6: tests, GitHub Actions, scenarios
 - [ ] Step 7: documentation and demo

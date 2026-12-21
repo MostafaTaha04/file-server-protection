@@ -8,8 +8,9 @@
     quarantine              list quarantined files
     release <id>            restore a quarantined file (false positive)
     enable-user <user>      re-enable a Samba account after an incident
+    recover <user>          put back the files this user deleted (Samba recycle bin)
 
-`status`, `quarantine`, `release` and `enable-user` talk to the running service
+`status`, `quarantine`, `release`, `enable-user` and `recover` talk to the running service
 through its control socket; the others work on the files directly.
 """
 
@@ -51,6 +52,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("id")
     e = sub.add_parser("enable-user", help="re-enable a Samba account")
     e.add_argument("user")
+    rc = sub.add_parser("recover", help="restore a user's deleted files from the recycle bin")
+    rc.add_argument("user")
     return p
 
 
@@ -156,9 +159,17 @@ def cmd_enable_user(cfg, args) -> int:
     return 0
 
 
+def cmd_recover(cfg, args) -> int:
+    out = control.call(cfg.control_socket, "recover", user=args.user)
+    print(f"{C['ok']}Recovered {out['restored']} files{C['end']} deleted by {args.user}.")
+    if out["skipped"]:
+        print(f"  {len(out['skipped'])} left in the bin (a new file has the same name), e.g. {out['skipped'][0]}")
+    return 0
+
+
 COMMANDS = {"start": cmd_start, "add": cmd_add, "list": cmd_list, "status": cmd_status,
             "alerts": cmd_alerts, "quarantine": cmd_quarantine, "release": cmd_release,
-            "enable-user": cmd_enable_user}
+            "enable-user": cmd_enable_user, "recover": cmd_recover}
 
 
 def main(argv=None) -> int:

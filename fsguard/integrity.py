@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from fsguard.baseline import Baseline, FileInfo, fingerprint
+from fsguard.baseline import Baseline, FileInfo, fingerprint, in_recycle
 from fsguard.log import AlertWriter
 from fsguard.monitor import FileEvent
 from fsguard.policy import Change, Policy
@@ -72,6 +72,8 @@ class IntegrityGuard:
     # ---- called by the monitor --------------------------------------------
     def handle_ready(self, path: str) -> None:
         """A file finished being written (created or modified)."""
+        if in_recycle(path):
+            return              # Samba recycle bin: deleted files, judged as deletes
         try:
             new = fingerprint(path)
         except OSError:
@@ -91,6 +93,18 @@ class IntegrityGuard:
 
     def handle_event(self, ev: FileEvent) -> None:
         """Deleted / moved events (created is handled by handle_ready)."""
+        if ev.kind == "moved" and in_recycle(ev.dest) and not in_recycle(ev.path):
+            # Samba's recycle module turned a client's delete into a move into
+            # the bin. For us it is still a delete (the audit log says unlinkat
+            # for the ORIGINAL path, so attribution works on ev.path).
+            ev = FileEvent("deleted", ev.path, time=ev.time)
+        elif in_recycle(ev.path):
+            if ev.kind == "moved" and not in_recycle(ev.dest):   # admin restored a file
+                try:
+                    self.baseline.put(ev.dest, fingerprint(ev.dest))
+                except OSError:
+                    pass
+            return
         if ev.kind == "deleted":
             if self.self_actions.consume(ev.path):
                 self.baseline.delete(ev.path)

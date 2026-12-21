@@ -31,7 +31,8 @@ import base64
 from cryptography.fernet import Fernet
 
 MARKER = "FSGUARD_TEST_FOLDER.txt"
-KEYFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".simulator_key")
+KEYFILE = os.environ.get("FSGUARD_SIM_KEY") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), ".simulator_key")   # run_scenarios.py uses its own key
 WORDS = ("invoice report meeting budget project client contract summary plan "
          "salary schedule review notes proposal order customer quarterly").split()
 

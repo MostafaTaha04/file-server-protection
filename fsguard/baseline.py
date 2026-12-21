@@ -44,11 +44,20 @@ def fingerprint(path: str) -> FileInfo:
     return FileInfo(h.hexdigest(), st.st_size, round(file_entropy(path), 4), st.st_mtime)
 
 
+# Samba's recycle bin (vfs_recycle). A delete on the share becomes a move into
+# this folder, so deleted files can be recovered. Not part of the baseline.
+RECYCLE_DIR = ".recycle"
+
+
+def in_recycle(path: str | None) -> bool:
+    return bool(path) and RECYCLE_DIR in Path(path).parts
+
+
 def iter_files(folders: Iterable[Path], skip: Iterable[Path] = ()) -> Iterator[str]:
     skip = [str(Path(s).resolve()) for s in skip]
     for folder in folders:
         for root, dirs, files in os.walk(Path(folder).resolve()):
-            dirs[:] = [d for d in dirs if os.path.join(root, d) not in skip]
+            dirs[:] = [d for d in dirs if os.path.join(root, d) not in skip and d != RECYCLE_DIR]
             for name in files:
                 yield os.path.join(root, name)
 

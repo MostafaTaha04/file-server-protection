@@ -71,3 +71,19 @@ def test_release_puts_hash_on_allowlist(tmp_path):
     assert len(q.allowlist()) == 1
     with pytest.raises(ValueError):
         q.release("../../etc/passwd")
+
+
+def test_recover_from_recycle_bin(tmp_path):
+    from fsguard.recycle import recover
+    share = tmp_path / "share"
+    b = share / ".recycle" / "mallory" / "docs"
+    b.mkdir(parents=True)
+    (b / "a.txt").write_text("a")
+    (b / "b.txt").write_text("b")
+    (share / "docs").mkdir()
+    (share / "docs" / "b.txt").write_text("new b")          # place taken again: keep the new one
+    out = recover([share], "mallory")
+    assert out["restored"] == 1 and (share / "docs" / "a.txt").read_text() == "a"
+    assert (share / "docs" / "b.txt").read_text() == "new b" and len(out["skipped"]) == 1
+    with pytest.raises(ValueError):
+        recover([share], "../etc")

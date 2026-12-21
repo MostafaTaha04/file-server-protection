@@ -152,3 +152,30 @@ def test_encrypt_then_rename_is_seen_as_rename_plus_content_change(env):
     kinds = [c.kind for c in changes]
     assert kinds == ["created", "moved", "modified"]
     assert changes[-1].new_entropy > 7.9 and changes[-1].old_entropy < 5
+
+
+def test_delete_into_samba_recycle_bin_counts_as_delete(tmp_path):
+    from fsguard.baseline import Baseline
+    from fsguard.integrity import IntegrityGuard, SelfActions
+    from fsguard.log import AlertWriter
+    from fsguard.monitor import FileEvent
+    from fsguard.policy import Policy
+    from fsguard.config import Config
+
+    share = tmp_path / "share"
+    (share / "docs").mkdir(parents=True)
+    f = share / "docs" / "a.txt"
+    f.write_text("hello")
+    seen = []
+    cfg = Config(watched_folders=[share], work_start=__import__("datetime").time(0, 0),
+                 work_end=__import__("datetime").time(23, 59))
+    g = IntegrityGuard(Baseline(":memory:"), Policy(cfg), AlertWriter(tmp_path / "a.jsonl"),
+                       SelfActions(), on_change=seen.append)
+    g.startup_check([share])
+    bin_copy = share / ".recycle" / "mallory" / "docs" / "a.txt"
+    bin_copy.parent.mkdir(parents=True)
+    f.rename(bin_copy)                                   # what vfs_recycle does
+    g.handle_event(FileEvent("moved", str(f), str(bin_copy)))
+    g.handle_ready(str(bin_copy))                        # the monitor also reports the new name
+    assert [(c.kind, c.path) for c in seen] == [("deleted", str(f))]
+    assert g.baseline.get(str(bin_copy)) is None and g.baseline.get(str(f)) is None

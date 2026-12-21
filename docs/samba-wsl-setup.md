@@ -50,6 +50,29 @@ the `[global]` section add the line `smb ports = 4445`:
 
 Check the file: `testparm -s` (should print no errors).
 
+### 3b. Recycle bin (Step 6): deleted files can be recovered
+
+A mass delete is too fast to stop: in our test 100 deletes took 0.2 s, and fsguard
+cut the attacker off after 70 ms, when it was already over. So we make deletes
+undoable. Change the `vfs objects` line and add these lines to `[share]`:
+
+```ini
+   vfs objects = full_audit recycle
+   recycle:repository = .recycle/%U
+   recycle:keeptree = yes
+   recycle:versions = yes
+   recycle:directory_mode = 0700
+   veto files = /.recycle/
+```
+
+- A delete from a client now moves the file to `.recycle/<user>/<same folders>/`.
+- `full_audit` comes **before** `recycle`, so the audit log still says `unlinkat`
+  with the original path and fsguard still sees a delete by the right user.
+- `veto files` hides the bin from clients, so ransomware cannot empty it.
+- After an incident: `python -m fsguard --config config/config.wsl.json recover mallory`.
+
+Then `testparm -s` and `sudo systemctl restart smbd`.
+
 ## 4. rsyslog: write the audit lines to their own file
 
 ```bash
@@ -92,6 +115,18 @@ python tools/simulate_ransomware.py restore "$T"
 
 (Prepare the folder BEFORE starting fsguard, or restart fsguard after preparing, so
 the 100 documents are in the baseline.)
+
+## 7. Scenario tests (Step 6)
+
+Stop fsguard first (the runner starts its own fresh copy for every run), then:
+
+```bash
+bash tools/start_clamd.sh
+python tools/run_scenarios.py --config config/config.wsl.json --runs 3
+```
+
+It takes about 3 minutes and writes `results/scenarios.md` (the table for the
+report) and `results/scenarios.json` (every run).
 
 ## Problems we hit (good for the report)
 

@@ -1,0 +1,218 @@
+{
+ "run_at": "2026-12-21 18:09",
+ "results": [
+  {
+   "passed": true,
+   "detected": true,
+   "quarantined": true,
+   "clean_file_kept": true,
+   "write_to_quarantine_ms": 4,
+   "seen_by_client_ms": 2248,
+   "signature": "Eicar-Test-Signature.UNOFFICIAL",
+   "false_alarms": [],
+   "scenario": "infected_upload",
+   "run": 1,
+   "seconds": 3.3,
+   "state_dir": "/tmp/fsg-infected_upload-1-19z_lnkg"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "files_encrypted": 6,
+   "files_total": 100,
+   "percent_encrypted": 6.0,
+   "cut_off": true,
+   "response_ms": 62,
+   "incident_report": true,
+   "attacker_output": [
+    "Encrypted 6/100 files (6%) in 0.4s"
+   ],
+   "false_alarms": [],
+   "scenario": "ransomware",
+   "run": 1,
+   "seconds": 2.8,
+   "state_dir": "/tmp/fsg-ransomware-1-a5_e72ps"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "rules": [
+    "after_hours",
+    "read_only"
+   ],
+   "user": "alice",
+   "detect_ms": 20,
+   "false_alarms": [],
+   "scenario": "after_hours",
+   "run": 1,
+   "seconds": 2.0,
+   "state_dir": "/tmp/fsg-after_hours-1-ia9xvrch"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "files_deleted": 100,
+   "recoverable": 100,
+   "stopped_by": null,
+   "response_ms": 70,
+   "false_alarms": [],
+   "scenario": "mass_delete",
+   "run": 1,
+   "seconds": 2.7,
+   "state_dir": "/tmp/fsg-mass_delete-1-gujf1gkg"
+  },
+  {
+   "passed": true,
+   "actions": 35,
+   "peak_score": 22,
+   "threshold": 100,
+   "false_alarms": [],
+   "scenario": "normal_workload",
+   "run": 1,
+   "seconds": 12.7,
+   "state_dir": "/tmp/fsg-normal_workload-1-lrwqy45b"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "quarantined": true,
+   "clean_file_kept": true,
+   "write_to_quarantine_ms": 4,
+   "seen_by_client_ms": 2249,
+   "signature": "Eicar-Test-Signature.UNOFFICIAL",
+   "false_alarms": [],
+   "scenario": "infected_upload",
+   "run": 2,
+   "seconds": 3.3,
+   "state_dir": "/tmp/fsg-infected_upload-2-4evuh38o"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "files_encrypted": 6,
+   "files_total": 100,
+   "percent_encrypted": 6.0,
+   "cut_off": true,
+   "response_ms": 65,
+   "incident_report": true,
+   "attacker_output": [
+    "Encrypted 6/100 files (6%) in 0.4s"
+   ],
+   "false_alarms": [],
+   "scenario": "ransomware",
+   "run": 2,
+   "seconds": 2.8,
+   "state_dir": "/tmp/fsg-ransomware-2-71pzp9u7"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "rules": [
+    "after_hours",
+    "read_only"
+   ],
+   "user": "alice",
+   "detect_ms": 20,
+   "false_alarms": [],
+   "scenario": "after_hours",
+   "run": 2,
+   "seconds": 2.0,
+   "state_dir": "/tmp/fsg-after_hours-2-cn69w3ck"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "files_deleted": 100,
+   "recoverable": 100,
+   "stopped_by": null,
+   "response_ms": 71,
+   "false_alarms": [],
+   "scenario": "mass_delete",
+   "run": 2,
+   "seconds": 2.7,
+   "state_dir": "/tmp/fsg-mass_delete-2-odaozc2n"
+  },
+  {
+   "passed": true,
+   "actions": 35,
+   "peak_score": 20,
+   "threshold": 100,
+   "false_alarms": [],
+   "scenario": "normal_workload",
+   "run": 2,
+   "seconds": 13.6,
+   "state_dir": "/tmp/fsg-normal_workload-2-ccp_pdok"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "quarantined": true,
+   "clean_file_kept": true,
+   "write_to_quarantine_ms": 5,
+   "seen_by_client_ms": 2249,
+   "signature": "Eicar-Test-Signature.UNOFFICIAL",
+   "false_alarms": [],
+   "scenario": "infected_upload",
+   "run": 3,
+   "seconds": 3.2,
+   "state_dir": "/tmp/fsg-infected_upload-3-dts8ie0f"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "files_encrypted": 6,
+   "files_total": 100,
+   "percent_encrypted": 6.0,
+   "cut_off": true,
+   "response_ms": 69,
+   "incident_report": true,
+   "attacker_output": [
+    "Encrypted 6/100 files (6%) in 0.4s"
+   ],
+   "false_alarms": [],
+   "scenario": "ransomware",
+   "run": 3,
+   "seconds": 2.8,
+   "state_dir": "/tmp/fsg-ransomware-3-b58gh7h9"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "rules": [
+    "after_hours",
+    "read_only"
+   ],
+   "user": "alice",
+   "detect_ms": 20,
+   "false_alarms": [],
+   "scenario": "after_hours",
+   "run": 3,
+   "seconds": 2.0,
+   "state_dir": "/tmp/fsg-after_hours-3-78fh_lpd"
+  },
+  {
+   "passed": true,
+   "detected": true,
+   "files_deleted": 100,
+   "recoverable": 100,
+   "stopped_by": null,
+   "response_ms": 66,
+   "false_alarms": [],
+   "scenario": "mass_delete",
+   "run": 3,
+   "seconds": 3.1,
+   "state_dir": "/tmp/fsg-mass_delete-3-t_65n86m"
+  },
+  {
+   "passed": true,
+   "actions": 35,
+   "peak_score": 18,
+   "threshold": 100,
+   "false_alarms": [],
+   "scenario": "normal_workload",
+   "run": 3,
+   "seconds": 14.0,
+   "state_dir": "/tmp/fsg-normal_workload-3-faax06ux"
+  }
+ ]
+}

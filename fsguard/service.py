@@ -22,6 +22,7 @@ from fsguard.malware import MalwareGuard
 from fsguard.monitor import FileEvent, FileMonitor
 from fsguard.policy import Policy
 from fsguard.quarantine import Quarantine
+from fsguard.recycle import recover as recover_files
 from fsguard.ransomware import RansomwareDetector, plant_canaries
 from fsguard.responder import SambaResponder
 from fsguard.samba_audit import Attribution, AuditTailer
@@ -63,6 +64,7 @@ class Service:
             "quarantine": self.quarantine.list,
             "release": self.release,
             "enable_user": self.enable_user,
+            "recover": self.recover,
             "rescan": self.monitor.rescan,
         })
 
@@ -141,6 +143,12 @@ class Service:
         path = self.quarantine.release(item_id)
         self.alerts.alert("admin", "low", "Quarantined file released", path=str(path))
         return str(path)
+
+    def recover(self, user: str) -> dict:
+        out = recover_files(self.cfg.watched_folders, user)
+        self.alerts.alert("admin", "low", f"Recovered {out['restored']} deleted files of '{user}' "
+                          "from the recycle bin", user=user, restored=out["restored"])
+        return out
 
     def enable_user(self, user: str) -> str:
         ok, out = self.responder.enable_user(user)

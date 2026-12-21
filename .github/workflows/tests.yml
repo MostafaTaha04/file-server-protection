@@ -1,0 +1,24 @@
+# Runs the unit tests on every push and pull request (Step 6).
+# The tests need no ClamAV or Samba: they use a fake clamd and fake commands.
+# The real end-to-end scenarios run in the lab with tools/run_scenarios.py.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -v
